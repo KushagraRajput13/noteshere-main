@@ -31,6 +31,8 @@ app.add_middleware(
         "http://127.0.0.1:5173",
         "https://noteshere-main.web.app",
         "https://noteshere-main.firebaseapp.com",
+        "https://noteshere-5db6e.web.app",
+        "https://noteshere-5db6e.firebaseapp.com",
     ],
     allow_credentials=True,
     allow_methods=["*"],
@@ -123,10 +125,22 @@ async def upload_note(
     }
 
     try:
+        print(f"[UPLOAD] Inserting note into DB: {note_data['title']}")
         result = supabase.table("notes").insert(note_data).execute()
+        print(f"[UPLOAD] DB insert result: {result}")
     except Exception as e:
-        print(f"DB INSERT ERROR: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        print(f"[UPLOAD] DB INSERT ERROR: {type(e).__name__}: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Database insert failed: {str(e)}. This is likely an RLS policy issue — ensure the 'notes' table allows INSERT for the anon role, or use the service_role key.",
+        )
+
+    if not result.data:
+        print("[UPLOAD] DB insert returned no data — possible RLS block")
+        raise HTTPException(
+            status_code=500,
+            detail="Database insert returned no data. Check RLS policies on the 'notes' table in Supabase.",
+        )
 
     return {"message": "Note uploaded successfully", "note": result.data[0]}
 
@@ -136,18 +150,26 @@ async def upload_note(
 
 @app.get("/api/notes")
 async def list_notes(search: str = "", subject: str = ""):
-    query = supabase.table("notes").select("*").order("created_at", desc=True)
+    try:
+        query = supabase.table("notes").select("*").order("created_at", desc=True)
 
-    if search:
-        query = query.or_(
-            f"title.ilike.%{search}%,author.ilike.%{search}%,description.ilike.%{search}%"
+        if search:
+            query = query.or_(
+                f"title.ilike.%{search}%,author.ilike.%{search}%,description.ilike.%{search}%"
+            )
+
+        if subject:
+            query = query.eq("subject", subject)
+
+        result = query.execute()
+        print(f"[LIST] Fetched {len(result.data)} notes")
+        return {"notes": result.data}
+    except Exception as e:
+        print(f"[LIST] ERROR fetching notes: {type(e).__name__}: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to fetch notes: {str(e)}",
         )
-
-    if subject:
-        query = query.eq("subject", subject)
-
-    result = query.execute()
-    return {"notes": result.data}
 
 
 # ──────────────────────────── GET ONE ───────────────────────────

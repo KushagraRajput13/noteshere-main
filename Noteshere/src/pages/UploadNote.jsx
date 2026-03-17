@@ -101,7 +101,13 @@ function UploadNote() {
       setSuccess(true)
       setTimeout(() => navigate('/'), 1500)
     } catch (err) {
-      setError(err.response?.data?.detail || 'Upload failed. Please try again.')
+      console.error('[UploadNote] Upload error:', err)
+      const detail =
+        err.response?.data?.detail ||
+        err.response?.data?.message ||
+        err.message ||
+        'Upload failed. Please try again.'
+      setError(typeof detail === 'string' ? detail : JSON.stringify(detail))
     } finally {
       setUploading(false)
     }
